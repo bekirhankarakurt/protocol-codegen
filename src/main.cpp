@@ -14,12 +14,15 @@ namespace {
 constexpr const char* kUsage =
     "Usage: protocol-codegen <schema.json> [options]\n"
     "\n"
-    "Generates <name>.hpp (C++17 serializer) and <name>.lua (Wireshark dissector).\n"
+    "Generates <name>.hpp (C++17 serializer), <name>.lua (Wireshark dissector) and,\n"
+    "on request, <name>.md (Markdown interface control document).\n"
     "\n"
     "Options:\n"
     "  -o, --out DIR   output directory (default: current directory)\n"
     "      --cpp-only  generate only the C++ header\n"
     "      --lua-only  generate only the Lua dissector\n"
+    "      --md        also generate the Markdown document\n"
+    "      --md-only   generate only the Markdown document\n"
     "      --check     verify that existing outputs are up to date; write nothing\n"
     "      --validate  parse and validate the schema; write nothing\n"
     "  -h, --help      show this help\n"
@@ -28,8 +31,10 @@ constexpr const char* kUsage =
 struct Options {
     std::string schema_path;
     std::string out_dir = ".";
-    bool cpp = true;
-    bool lua = true;
+    bool cpp_only = false;
+    bool lua_only = false;
+    bool md_only = false;
+    bool md = false;
     bool check = false;
     bool validate = false;
 };
@@ -45,6 +50,13 @@ std::string read_file(const std::string& path) {
 std::string base_name(const std::string& path) {
     const std::size_t slash = path.find_last_of("/\\");
     return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
+/// At most one of the "only" switches may be given.
+bool has_valid_selection(const Options& options) {
+    return static_cast<int>(options.cpp_only) + static_cast<int>(options.lua_only) +
+               static_cast<int>(options.md_only) <=
+           1;
 }
 
 struct Output {
@@ -64,8 +76,9 @@ bool process(const Options& options) {
     const std::string source = base_name(options.schema_path);
     const std::string stem = options.out_dir + "/" + schema.name;
     std::vector<Output> outputs;
-    if (options.cpp) outputs.push_back({stem + ".hpp", pcg::emit_cpp(schema, source)});
-    if (options.lua) outputs.push_back({stem + ".lua", pcg::emit_lua(schema, source)});
+    if (!options.lua_only && !options.md_only) outputs.push_back({stem + ".hpp", pcg::emit_cpp(schema, source)});
+    if (!options.cpp_only && !options.md_only) outputs.push_back({stem + ".lua", pcg::emit_lua(schema, source)});
+    if (options.md || options.md_only) outputs.push_back({stem + ".md", pcg::emit_markdown(schema, source)});
 
     bool up_to_date = true;
     for (const Output& out : outputs) {
@@ -106,9 +119,13 @@ int main(int argc, char** argv) {
         if ((arg == "-o" || arg == "--out") && i + 1 < args.size()) {
             options.out_dir = args[++i];
         } else if (arg == "--cpp-only") {
-            options.lua = false;
+            options.cpp_only = true;
         } else if (arg == "--lua-only") {
-            options.cpp = false;
+            options.lua_only = true;
+        } else if (arg == "--md") {
+            options.md = true;
+        } else if (arg == "--md-only") {
+            options.md_only = true;
         } else if (arg == "--check") {
             options.check = true;
         } else if (arg == "--validate") {
@@ -120,7 +137,7 @@ int main(int argc, char** argv) {
             return 2;
         }
     }
-    if (options.schema_path.empty() || (!options.cpp && !options.lua)) {
+    if (options.schema_path.empty() || !has_valid_selection(options)) {
         std::cerr << kUsage;
         return 2;
     }
