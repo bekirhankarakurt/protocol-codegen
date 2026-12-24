@@ -1,6 +1,6 @@
 # protocol-codegen
 
-Describe a binary link once in JSON; get a bounds-checked, CRC-framed C++17 serializer, a Wireshark Lua dissector and a Markdown interface control document that can never drift apart.
+Describe a binary link once in JSON; get a bounds-checked, CRC-framed C++17 serializer, a Python codec, a Wireshark Lua dissector and a Markdown interface control document that can never drift apart.
 
 [![CI](https://github.com/bekirhankarakurt/protocol-codegen/actions/workflows/ci.yml/badge.svg)](https://github.com/bekirhankarakurt/protocol-codegen/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/bekirhankarakurt/protocol-codegen)](https://github.com/bekirhankarakurt/protocol-codegen/releases/latest)
@@ -15,6 +15,7 @@ Describe a binary link once in JSON; get a bounds-checked, CRC-framed C++17 seri
 - **Zero dependencies at run time.** Output is a single self-contained header: `noexcept` message encode/decode with no allocation and no exceptions (only the `encode_frame` convenience wrapper uses `std::vector`).
 - **Debuggable on the wire.** The Lua dissector shows decoded fields, enum names and a CRC verdict in Wireshark, using the same offsets as the C++ code.
 - **Documented from the same source.** `--md` writes the interface control document: frame layout, message index, field offsets, enums and CRC parameters. See the generated [tlink.md](examples/generated/tlink.md).
+- **Scriptable.** `--py` writes a standard-library-only Python module that speaks the same frames, for test benches and log analysis. See the generated [tlink.py](examples/generated/tlink.py).
 - **Tested end to end.** Golden-file tests pin the generator output; round-trip, bit-flip, truncation and fuzz tests run the generated code under ASan/UBSan.
 
 ## Demo
@@ -95,6 +96,7 @@ if (tlink::decode_frame(wire.data(), wire.size(), message, &used) == tlink::Stat
 | C++17 compiler | GCC 11+, Clang 14+ (CI: current Ubuntu GCC and Clang) | generator, tests, generated header |
 | CMake | 3.16+ | build |
 | Wireshark / tshark | 3.x or 4.x (tested with 4.2) | optional, to use the Lua dissector |
+| Python | 3.8+ (tested locally with 3.12) | optional, to use the generated Python module and run its tests |
 | Lua (`luac`) | 5.2+ | optional, syntax-checking the dissector |
 
 No third-party libraries. Hardware is never required: the demo and tests are the replay/simulation path.
@@ -120,6 +122,8 @@ protocol-codegen <schema.json> [options]
 | `-o, --out DIR` | Output directory (default: current directory) |
 | `--cpp-only` | Generate only `<name>.hpp` |
 | `--lua-only` | Generate only `<name>.lua` |
+| `--py` | Also generate `<name>.py`, the Python codec |
+| `--py-only` | Generate only `<name>.py` |
 | `--md` | Also generate `<name>.md`, the interface control document |
 | `--md-only` | Generate only `<name>.md` |
 | `--check` | Compare existing outputs with fresh ones, write nothing; exit 1 if stale |
@@ -149,7 +153,7 @@ Commit the output; the header has no build-time dependency on this tool.
 ./build/protocol-codegen link.json --md-only -o docs            # writes docs/<name>.md
 ./build/protocol-codegen link.json --md-only --check -o docs    # exit 1 when the document is stale
 ```
-Descriptions come from the schema's `doc` texts, escaped so they render literally. Plain `--check` does not look at the document; add `--md` to include it.
+Descriptions come from the schema's `doc` texts, escaped so they render literally. Plain `--check` does not look at the document; add `--md` (or `--py` for the Python module) to include it.
 
 **4. Inspect a capture in Wireshark**
 
@@ -180,6 +184,24 @@ tlink::encode_frame(heartbeat, wire, /*version=*/1);      // Ok: Heartbeat exist
 tlink::encode_frame(battery,   wire, /*version=*/1);      // UnsupportedVersion: BatteryStatus is since 2
 ```
 
+**7. Use the link from Python**
+
+```bash
+./build/protocol-codegen link.json --py-only -o tools    # writes tools/<name>.py
+```
+```python
+import tlink
+
+frame = tlink.encode_frame(tlink.CommandAck(tlink.CommandId.REBOOT, tlink.CommandResult.ACCEPTED))
+try:
+    message, consumed = tlink.decode_frame(frame)    # any bytes-like object
+except tlink.ProtocolError as error:
+    print(error.status, error)                       # same status names as C++
+```
+Messages are dataclasses. Arrays are lists, `char[N]` is a `bytes` value of exactly N bytes, and constants keep their C++ names (`kId`, `kVersion`). Encoding raises `ProtocolError` with `InvalidValue` for a wrong type, length or range instead of truncating. Unlike in C++, an enum without a zero value defaults to its first entry. `float32` fields come back rounded to single precision, and a signaling NaN may be quieted.
+
+`--py` fails with an error if the schema uses a name Python cannot (a keyword such as `from`, or a name the module needs); the other outputs are unaffected when it is not requested.
+
 ## Architecture
 
 ```text
@@ -193,9 +215,12 @@ tlink::encode_frame(battery,   wire, /*version=*/1);      // UnsupportedVersion:
                    +----------------+ --> | emit_lua.cpp      | --> <name>.lua  (Wireshark dissector)
                                           +-------------------+
                                           +-------------------+
+                                      --> | emit_python.cpp   | --> <name>.py   (Python codec)
+                                          +-------------------+
+                                          +-------------------+
                                       --> | emit_markdown.cpp | --> <name>.md   (interface control document)
                                           +-------------------+
- main.cpp: CLI (--check / --validate / --md / -o)
+ main.cpp: CLI (--check / --validate / --py / --md / -o)
 
  Generated header:  Writer/Reader (bounds-checked) -> Message::encode/decode -> encode_frame/decode_frame
 ```
@@ -271,6 +296,8 @@ cmake --build build -j && ctest --test-dir build --output-on-failure
 | `json` | Parser: escapes, ordering, error positions, limits, rejects malformed input |
 | `schema` | Both example schemas; every validation rule and error message |
 | `markdown` | Interface control document: escaping, tables, arrays, enums, empty messages; field positions and CRC parameters checked against the generated C++ code |
+| `python` | Python generator: layouts, defaults, rejected names, comment encoding |
+| `python_codec` | Generated Python modules: round trips, truncation, bit flips, field ranges; the same samples encoded by C++ and Python, and 4,000 random/mutated frames judged identically by both (needs Python 3.8+) |
 | `golden` | Generator output byte-identical to the committed `examples/generated/*` |
 | `roundtrip` | Round-trip of all messages (both endiannesses, CRC-16/32), byte-exact wire format against independent CRC code, every truncation, every single-bit flip, version rules, 20,000 random/mutated frames |
 | `cli_*` | `--check` confirms committed outputs are current and reports missing ones; conflicting options are rejected |
@@ -298,6 +325,7 @@ The dissector was verified with tshark 4.2 against captures from `demo` (CRC ver
 │   ├── emit.hpp                generator API
 │   ├── emit_cpp.cpp            header-only C++17 serializer generator
 │   ├── emit_lua.cpp            Wireshark Lua dissector generator
+│   ├── emit_python.cpp        Python codec generator
 │   ├── emit_markdown.cpp       Markdown interface control document generator
 │   └── main.cpp                command-line driver
 ├── examples/
@@ -319,7 +347,8 @@ The dissector was verified with tshark 4.2 against captures from `demo` (CRC ver
 - [ ] Variable-length arrays with a length prefix
 - [ ] Bitfields and scaled integer fields (engineering units)
 - [ ] Table-driven CRC option
-- [ ] Python and Rust code generators
+- [x] Python code generator, cross-checked against the C++ codec
+- [ ] Rust code generator
 
 ## License
 

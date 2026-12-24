@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Python generator (`--py`, `--py-only`) that writes a standard-library-only codec module with field range checks and the same status names as the C++ header.
+- `python_codec` test that checks the generated Python and C++ codecs against each other.
 - Markdown generator (`--md`, `--md-only`) that writes an interface control document with the frame layout, message index, field offsets, enums and CRC parameters.
 - Generated documents for the example schemas, kept current by the golden and `cli_check_*` tests.
 
