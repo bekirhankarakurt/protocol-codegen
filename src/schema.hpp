@@ -36,6 +36,7 @@ struct Field {
     std::size_t enum_index = 0;    ///< Valid for FieldKind::Enum.
     std::size_t count = 1;         ///< Array length, or text length for FieldKind::Text.
     bool is_array = false;         ///< True for T[N] (Prim and Enum fields).
+    std::size_t offset = 0;        ///< Byte offset from the start of the payload.
     std::size_t wire_size = 0;     ///< Encoded size in bytes.
 };
 

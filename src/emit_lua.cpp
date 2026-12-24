@@ -147,21 +147,19 @@ std::string emit_lua(const Schema& s, std::string_view source_name) {
     for (const Message& m : s.messages) {
         const std::string add = m.endian == Endian::Little ? "add_le" : "add";
         o << "local function dissect_" << m.name << "(buf, tree)\n";
-        std::size_t offset = 0;
         for (const Field& fld : m.fields) {
             const std::string key = "f." + field_key(m, fld);
             if (fld.kind == FieldKind::Text) {
-                o << "    tree:add(" << key << ", buf(" << offset << ", " << fld.count << "))\n";
+                o << "    tree:add(" << key << ", buf(" << fld.offset << ", " << fld.count << "))\n";
             } else {
                 const std::size_t element = fld.wire_size / fld.count;
                 if (fld.is_array) {
                     o << "    for i = 0, " << fld.count - 1 << " do\n        tree:" << add << "(" << key
-                      << ", buf(" << offset << " + i * " << element << ", " << element << "))\n    end\n";
+                      << ", buf(" << fld.offset << " + i * " << element << ", " << element << "))\n    end\n";
                 } else {
-                    o << "    tree:" << add << "(" << key << ", buf(" << offset << ", " << element << "))\n";
+                    o << "    tree:" << add << "(" << key << ", buf(" << fld.offset << ", " << element << "))\n";
                 }
             }
-            offset += fld.wire_size;
         }
         o << "end\n\n";
     }
