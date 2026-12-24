@@ -15,12 +15,15 @@ constexpr const char* kUsage =
     "Usage: protocol-codegen <schema.json> [options]\n"
     "\n"
     "Generates <name>.hpp (C++17 serializer), <name>.lua (Wireshark dissector) and,\n"
-    "on request, <name>.md (Markdown interface control document).\n"
+    "on request, <name>.py (Python codec) and <name>.md (Markdown interface control\n"
+    "document).\n"
     "\n"
     "Options:\n"
     "  -o, --out DIR   output directory (default: current directory)\n"
     "      --cpp-only  generate only the C++ header\n"
     "      --lua-only  generate only the Lua dissector\n"
+    "      --py        also generate the Python module\n"
+    "      --py-only   generate only the Python module\n"
     "      --md        also generate the Markdown document\n"
     "      --md-only   generate only the Markdown document\n"
     "      --check     verify that existing outputs are up to date; write nothing\n"
@@ -33,7 +36,9 @@ struct Options {
     std::string out_dir = ".";
     bool cpp_only = false;
     bool lua_only = false;
+    bool py_only = false;
     bool md_only = false;
+    bool py = false;
     bool md = false;
     bool check = false;
     bool validate = false;
@@ -55,7 +60,7 @@ std::string base_name(const std::string& path) {
 /// At most one of the "only" switches may be given.
 bool has_valid_selection(const Options& options) {
     return static_cast<int>(options.cpp_only) + static_cast<int>(options.lua_only) +
-               static_cast<int>(options.md_only) <=
+               static_cast<int>(options.py_only) + static_cast<int>(options.md_only) <=
            1;
 }
 
@@ -76,8 +81,10 @@ bool process(const Options& options) {
     const std::string source = base_name(options.schema_path);
     const std::string stem = options.out_dir + "/" + schema.name;
     std::vector<Output> outputs;
-    if (!options.lua_only && !options.md_only) outputs.push_back({stem + ".hpp", pcg::emit_cpp(schema, source)});
-    if (!options.cpp_only && !options.md_only) outputs.push_back({stem + ".lua", pcg::emit_lua(schema, source)});
+    const bool only_extra = options.py_only || options.md_only;
+    if (!options.lua_only && !only_extra) outputs.push_back({stem + ".hpp", pcg::emit_cpp(schema, source)});
+    if (!options.cpp_only && !only_extra) outputs.push_back({stem + ".lua", pcg::emit_lua(schema, source)});
+    if (options.py || options.py_only) outputs.push_back({stem + ".py", pcg::emit_python(schema, source)});
     if (options.md || options.md_only) outputs.push_back({stem + ".md", pcg::emit_markdown(schema, source)});
 
     bool up_to_date = true;
@@ -122,6 +129,10 @@ int main(int argc, char** argv) {
             options.cpp_only = true;
         } else if (arg == "--lua-only") {
             options.lua_only = true;
+        } else if (arg == "--py") {
+            options.py = true;
+        } else if (arg == "--py-only") {
+            options.py_only = true;
         } else if (arg == "--md") {
             options.md = true;
         } else if (arg == "--md-only") {
