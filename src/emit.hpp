@@ -17,6 +17,10 @@ namespace pcg {
 /// Generates the Markdown interface control document for `schema`.
 [[nodiscard]] std::string emit_markdown(const Schema& schema, std::string_view source_name);
 
+/// Generates the Python 3 codec module for `schema`. Throws Error if a name that is
+/// valid in C++ cannot be used in Python (keywords, names the module itself needs).
+[[nodiscard]] std::string emit_python(const Schema& schema, std::string_view source_name);
+
 /// Escapes `text` so that it renders literally as one line of Markdown, including
 /// inside table cells. Line breaks and other control characters become spaces.
 [[nodiscard]] std::string escape_markdown(std::string_view text);
