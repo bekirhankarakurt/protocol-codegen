@@ -62,8 +62,22 @@ struct Schema {
     std::vector<Message> messages;
 };
 
+/// Parameters of a frame checksum in the usual (Rocksoft) notation.
+struct CrcSpec {
+    const char* name;
+    unsigned width;                ///< Checksum width in bits.
+    std::uint32_t poly;            ///< Generator polynomial, most significant bit first.
+    std::uint32_t init;
+    bool reflected;                ///< Applies to both input bytes and the final register.
+    std::uint32_t xor_out;
+    std::uint32_t check;           ///< Checksum of the ASCII string "123456789".
+};
+
 [[nodiscard]] std::size_t prim_size(Prim prim) noexcept;
 [[nodiscard]] const char* prim_cpp_name(Prim prim) noexcept;
+/// Type name used in schema documents, e.g. "uint16".
+[[nodiscard]] const char* prim_schema_name(Prim prim) noexcept;
+[[nodiscard]] const CrcSpec& crc_spec(CrcKind crc) noexcept;
 [[nodiscard]] std::size_t crc_size(CrcKind crc) noexcept;
 /// Integer type used on the wire for a field: the primitive itself, the enum's
 /// underlying type, or uint8 for text.

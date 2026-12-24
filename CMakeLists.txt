@@ -24,7 +24,8 @@ else()
   endif()
 endif()
 
-add_library(pcg_core STATIC src/json.cpp src/schema.cpp src/emit_cpp.cpp src/emit_lua.cpp)
+add_library(pcg_core STATIC src/json.cpp src/schema.cpp src/emit_cpp.cpp src/emit_lua.cpp
+            src/emit_markdown.cpp)
 target_include_directories(pcg_core PUBLIC src)
 target_link_libraries(pcg_core PUBLIC pcg_warnings)
 set_target_properties(pcg_core PROPERTIES CXX_EXTENSIONS OFF)

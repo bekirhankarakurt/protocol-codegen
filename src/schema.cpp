@@ -29,6 +29,10 @@ constexpr PrimInfo kPrims[] = {
     {"bool", Prim::Bool, 1, "bool"},
 };
 
+constexpr CrcSpec kCrc16Spec = {"CRC-16/CCITT-FALSE", 16, 0x1021U, 0xFFFFU, false, 0x0000U, 0x29B1U};
+constexpr CrcSpec kCrc32Spec = {"CRC-32/ISO-HDLC", 32,          0x04C11DB7U, 0xFFFFFFFFU,
+                                true,              0xFFFFFFFFU, 0xCBF43926U};
+
 const char* const kReserved[] = {
     "alignas", "alignof", "and", "asm", "auto", "bitand", "bitor", "bool", "break", "case",
     "catch", "char", "class", "compl", "concept", "const", "constexpr", "continue", "decltype",
@@ -276,7 +280,18 @@ const char* prim_cpp_name(Prim prim) noexcept {
     return "";
 }
 
-std::size_t crc_size(CrcKind crc) noexcept { return crc == CrcKind::Crc16 ? 2 : 4; }
+const char* prim_schema_name(Prim prim) noexcept {
+    for (const PrimInfo& p : kPrims) {
+        if (p.prim == prim) return p.schema_name;
+    }
+    return "";
+}
+
+const CrcSpec& crc_spec(CrcKind crc) noexcept {
+    return crc == CrcKind::Crc16 ? kCrc16Spec : kCrc32Spec;
+}
+
+std::size_t crc_size(CrcKind crc) noexcept { return crc_spec(crc).width / 8U; }
 
 Prim field_prim(const Schema& schema, const Field& field) {
     switch (field.kind) {
