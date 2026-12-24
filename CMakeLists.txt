@@ -25,7 +25,7 @@ else()
 endif()
 
 add_library(pcg_core STATIC src/json.cpp src/schema.cpp src/emit_cpp.cpp src/emit_lua.cpp
-            src/emit_markdown.cpp)
+            src/emit_python.cpp src/emit_markdown.cpp)
 target_include_directories(pcg_core PUBLIC src)
 target_link_libraries(pcg_core PUBLIC pcg_warnings)
 set_target_properties(pcg_core PROPERTIES CXX_EXTENSIONS OFF)
@@ -45,7 +45,7 @@ endif()
 
 if(PCG_BUILD_TESTS)
   enable_testing()
-  foreach(name json schema markdown golden roundtrip)
+  foreach(name json schema markdown python golden roundtrip)
     add_executable(test_${name} tests/test_${name}.cpp)
     target_include_directories(test_${name} PRIVATE tests examples/generated)
     target_link_libraries(test_${name} PRIVATE pcg_core)
@@ -55,17 +55,35 @@ if(PCG_BUILD_TESTS)
   endforeach()
   add_test(NAME cli_check_telemetry_link
            COMMAND protocol-codegen ${CMAKE_CURRENT_SOURCE_DIR}/examples/telemetry_link.json
-                   --check --md -o ${CMAKE_CURRENT_SOURCE_DIR}/examples/generated)
+                   --check --py --md -o ${CMAKE_CURRENT_SOURCE_DIR}/examples/generated)
   add_test(NAME cli_check_nav_bus
            COMMAND protocol-codegen ${CMAKE_CURRENT_SOURCE_DIR}/examples/nav_bus.json
-                   --check --md -o ${CMAKE_CURRENT_SOURCE_DIR}/examples/generated)
+                   --check --py --md -o ${CMAKE_CURRENT_SOURCE_DIR}/examples/generated)
   add_test(NAME cli_check_reports_missing_markdown
            COMMAND protocol-codegen ${CMAKE_CURRENT_SOURCE_DIR}/examples/nav_bus.json
                    --check --md-only -o ${CMAKE_CURRENT_BINARY_DIR}/no-such-dir)
   set_tests_properties(cli_check_reports_missing_markdown PROPERTIES
                        PASS_REGULAR_EXPRESSION "stale: .*navbus\\.md")
+  add_test(NAME cli_check_reports_missing_python
+           COMMAND protocol-codegen ${CMAKE_CURRENT_SOURCE_DIR}/examples/nav_bus.json
+                   --check --py-only -o ${CMAKE_CURRENT_BINARY_DIR}/no-such-dir)
+  set_tests_properties(cli_check_reports_missing_python PROPERTIES
+                       PASS_REGULAR_EXPRESSION "stale: .*navbus\\.py")
   add_test(NAME cli_rejects_conflicting_selection
            COMMAND protocol-codegen ${CMAKE_CURRENT_SOURCE_DIR}/examples/nav_bus.json
                    --validate --cpp-only --md-only)
   set_tests_properties(cli_rejects_conflicting_selection PROPERTIES PASS_REGULAR_EXPRESSION "^Usage:")
+
+  find_package(Python3 3.8 COMPONENTS Interpreter)
+  if(Python3_Interpreter_FOUND)
+    add_executable(interop_peer tests/interop_peer.cpp)
+    target_include_directories(interop_peer PRIVATE examples/generated)
+    target_link_libraries(interop_peer PRIVATE pcg_warnings)
+    set_target_properties(interop_peer PROPERTIES CXX_EXTENSIONS OFF)
+    add_test(NAME python_codec
+             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_python_codec.py
+                     ${CMAKE_CURRENT_SOURCE_DIR}/examples/generated $<TARGET_FILE:interop_peer>)
+  else()
+    message(STATUS "Python 3.8+ not found: skipping the python_codec test")
+  endif()
 endif()
