@@ -20,6 +20,7 @@ void check_example(const std::string& schema_file, const std::string& stem) {
     const pcg::Schema schema = pcg::parse_schema(read("examples/" + schema_file));
     CHECK_EQ(pcg::emit_cpp(schema, schema_file), read("examples/generated/" + stem + ".hpp"));
     CHECK_EQ(pcg::emit_lua(schema, schema_file), read("examples/generated/" + stem + ".lua"));
+    CHECK_EQ(pcg::emit_markdown(schema, schema_file), read("examples/generated/" + stem + ".md"));
 }
 
 }  // namespace
@@ -32,6 +33,7 @@ TEST(generation_is_deterministic) {
     const pcg::Schema schema = pcg::parse_schema(read("examples/telemetry_link.json"));
     CHECK_EQ(pcg::emit_cpp(schema, "x.json"), pcg::emit_cpp(schema, "x.json"));
     CHECK_EQ(pcg::emit_lua(schema, "x.json"), pcg::emit_lua(schema, "x.json"));
+    CHECK_EQ(pcg::emit_markdown(schema, "x.json"), pcg::emit_markdown(schema, "x.json"));
 }
 
 TEST(banner_names_the_source_schema) {

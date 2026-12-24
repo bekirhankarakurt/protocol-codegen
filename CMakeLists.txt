@@ -45,7 +45,7 @@ endif()
 
 if(PCG_BUILD_TESTS)
   enable_testing()
-  foreach(name json schema golden roundtrip)
+  foreach(name json schema markdown golden roundtrip)
     add_executable(test_${name} tests/test_${name}.cpp)
     target_include_directories(test_${name} PRIVATE tests examples/generated)
     target_link_libraries(test_${name} PRIVATE pcg_core)
@@ -55,8 +55,17 @@ if(PCG_BUILD_TESTS)
   endforeach()
   add_test(NAME cli_check_telemetry_link
            COMMAND protocol-codegen ${CMAKE_CURRENT_SOURCE_DIR}/examples/telemetry_link.json
-                   --check -o ${CMAKE_CURRENT_SOURCE_DIR}/examples/generated)
+                   --check --md -o ${CMAKE_CURRENT_SOURCE_DIR}/examples/generated)
   add_test(NAME cli_check_nav_bus
            COMMAND protocol-codegen ${CMAKE_CURRENT_SOURCE_DIR}/examples/nav_bus.json
-                   --check -o ${CMAKE_CURRENT_SOURCE_DIR}/examples/generated)
+                   --check --md -o ${CMAKE_CURRENT_SOURCE_DIR}/examples/generated)
+  add_test(NAME cli_check_reports_missing_markdown
+           COMMAND protocol-codegen ${CMAKE_CURRENT_SOURCE_DIR}/examples/nav_bus.json
+                   --check --md-only -o ${CMAKE_CURRENT_BINARY_DIR}/no-such-dir)
+  set_tests_properties(cli_check_reports_missing_markdown PROPERTIES
+                       PASS_REGULAR_EXPRESSION "stale: .*navbus\\.md")
+  add_test(NAME cli_rejects_conflicting_selection
+           COMMAND protocol-codegen ${CMAKE_CURRENT_SOURCE_DIR}/examples/nav_bus.json
+                   --validate --cpp-only --md-only)
+  set_tests_properties(cli_rejects_conflicting_selection PROPERTIES PASS_REGULAR_EXPRESSION "^Usage:")
 endif()
