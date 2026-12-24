@@ -1,6 +1,6 @@
 # protocol-codegen
 
-Describe a binary link once in JSON; get a bounds-checked, CRC-framed C++17 serializer and a Wireshark Lua dissector that can never drift apart.
+Describe a binary link once in JSON; get a bounds-checked, CRC-framed C++17 serializer, a Wireshark Lua dissector and a Markdown interface control document that can never drift apart.
 
 [![CI](https://github.com/bekirhankarakurt/protocol-codegen/actions/workflows/ci.yml/badge.svg)](https://github.com/bekirhankarakurt/protocol-codegen/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/bekirhankarakurt/protocol-codegen)](https://github.com/bekirhankarakurt/protocol-codegen/releases/latest)
@@ -14,6 +14,7 @@ Describe a binary link once in JSON; get a bounds-checked, CRC-framed C++17 seri
 - **Safe by construction.** Generated code never indexes past a buffer, rejects out-of-range enums and booleans, and verifies a CRC before any payload is touched.
 - **Zero dependencies at run time.** Output is a single self-contained header: `noexcept` message encode/decode with no allocation and no exceptions (only the `encode_frame` convenience wrapper uses `std::vector`).
 - **Debuggable on the wire.** The Lua dissector shows decoded fields, enum names and a CRC verdict in Wireshark, using the same offsets as the C++ code.
+- **Documented from the same source.** `--md` writes the interface control document: frame layout, message index, field offsets, enums and CRC parameters. See the generated [tlink.md](examples/generated/tlink.md).
 - **Tested end to end.** Golden-file tests pin the generator output; round-trip, bit-flip, truncation and fuzz tests run the generated code under ASan/UBSan.
 
 ## Demo
@@ -119,11 +120,13 @@ protocol-codegen <schema.json> [options]
 | `-o, --out DIR` | Output directory (default: current directory) |
 | `--cpp-only` | Generate only `<name>.hpp` |
 | `--lua-only` | Generate only `<name>.lua` |
+| `--md` | Also generate `<name>.md`, the interface control document |
+| `--md-only` | Generate only `<name>.md` |
 | `--check` | Compare existing outputs with fresh ones, write nothing; exit 1 if stale |
 | `--validate` | Parse and validate the schema only |
 | `-h, --help` / `--version` | Help / version |
 
-Exit codes: `0` success, `1` schema/I/O error or stale output, `2` usage error. Schema errors name the offending path, e.g. `error: messages[5].fields[2].name: 'detail' is a reserved word`.
+The `--*-only` options are mutually exclusive. Exit codes: `0` success, `1` schema/I/O error or stale output, `2` usage error. Schema errors name the offending path, e.g. `error: messages[5].fields[2].name: 'detail' is a reserved word`.
 
 ### Recipes
 
@@ -140,7 +143,15 @@ Commit the output; the header has no build-time dependency on this tool.
 ./build/protocol-codegen examples/nav_bus.json --check -o examples/generated   # prints "up to date"
 ```
 
-**3. Inspect a capture in Wireshark**
+**3. Generate the interface control document**
+
+```bash
+./build/protocol-codegen link.json --md-only -o docs            # writes docs/<name>.md
+./build/protocol-codegen link.json --md-only --check -o docs    # exit 1 when the document is stale
+```
+Descriptions come from the schema's `doc` texts, escaped so they render literally. Plain `--check` does not look at the document; add `--md` to include it.
+
+**4. Inspect a capture in Wireshark**
 
 ```bash
 wireshark -X lua_script:examples/generated/tlink.lua demo.pcap
@@ -148,7 +159,7 @@ tshark -X lua_script:examples/generated/tlink.lua -r demo.pcap -Y tlink -T field
 ```
 Frames are matched on the schema's `udp_port`. Wireshark disables Lua when started as root; run it as a normal user.
 
-**4. Parse a byte stream with resynchronisation**
+**5. Parse a byte stream with resynchronisation**
 
 ```cpp
 std::size_t offset = 0;
@@ -162,7 +173,7 @@ while (offset < buffer.size()) {
 }
 ```
 
-**5. Talk to an older peer**
+**6. Talk to an older peer**
 
 ```cpp
 tlink::encode_frame(heartbeat, wire, /*version=*/1);      // Ok: Heartbeat exists in v1
@@ -181,7 +192,10 @@ tlink::encode_frame(battery,   wire, /*version=*/1);      // UnsupportedVersion:
  +-----------+     | validation     |     +-------------------+
                    +----------------+ --> | emit_lua.cpp      | --> <name>.lua  (Wireshark dissector)
                                           +-------------------+
- main.cpp: CLI (--check / --validate / -o)
+                                          +-------------------+
+                                      --> | emit_markdown.cpp | --> <name>.md   (interface control document)
+                                          +-------------------+
+ main.cpp: CLI (--check / --validate / --md / -o)
 
  Generated header:  Writer/Reader (bounds-checked) -> Message::encode/decode -> encode_frame/decode_frame
 ```
@@ -256,9 +270,10 @@ cmake --build build -j && ctest --test-dir build --output-on-failure
 |---|---|
 | `json` | Parser: escapes, ordering, error positions, limits, rejects malformed input |
 | `schema` | Both example schemas; every validation rule and error message |
+| `markdown` | Interface control document: escaping, tables, arrays, enums, empty messages; field positions and CRC parameters checked against the generated C++ code |
 | `golden` | Generator output byte-identical to the committed `examples/generated/*` |
 | `roundtrip` | Round-trip of all messages (both endiannesses, CRC-16/32), byte-exact wire format against independent CRC code, every truncation, every single-bit flip, version rules, 20,000 random/mutated frames |
-| `cli_check_*` | `--check` confirms committed outputs are current |
+| `cli_*` | `--check` confirms committed outputs are current and reports missing ones; conflicting options are rejected |
 
 The dissector was verified with tshark 4.2 against captures from `demo` (CRC verdicts, enums, arrays, big-endian and per-message endianness). CI runs GCC, Clang and a GCC ASan/UBSan job on Linux, all with `-Werror`.
 
@@ -283,6 +298,7 @@ The dissector was verified with tshark 4.2 against captures from `demo` (CRC ver
 │   ├── emit.hpp                generator API
 │   ├── emit_cpp.cpp            header-only C++17 serializer generator
 │   ├── emit_lua.cpp            Wireshark Lua dissector generator
+│   ├── emit_markdown.cpp       Markdown interface control document generator
 │   └── main.cpp                command-line driver
 ├── examples/
 │   ├── telemetry_link.json     telemetry/command link: little-endian, CRC-16, versioned
@@ -299,11 +315,11 @@ The dissector was verified with tshark 4.2 against captures from `demo` (CRC ver
 - [x] Header-only C++17 codec with bounds checks and CRC-16/32 framing
 - [x] Wireshark Lua dissector with CRC verification
 - [x] Golden-file and round-trip tests, sanitizer CI
+- [x] Markdown protocol documentation generator
 - [ ] Variable-length arrays with a length prefix
 - [ ] Bitfields and scaled integer fields (engineering units)
 - [ ] Table-driven CRC option
 - [ ] Python and Rust code generators
-- [ ] Markdown protocol documentation generator
 
 ## License
 

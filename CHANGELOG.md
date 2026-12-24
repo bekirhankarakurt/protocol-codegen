@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Markdown generator (`--md`, `--md-only`) that writes an interface control document with the frame layout, message index, field offsets, enums and CRC parameters.
+- Generated documents for the example schemas, kept current by the golden and `cli_check_*` tests.
+
 ## [1.0.0] - 2026-11-05
 
 ### Added

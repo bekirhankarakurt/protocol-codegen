@@ -18,7 +18,7 @@ cmake --build build-asan --parallel
 ctest --test-dir build-asan --output-on-failure
 ```
 
-If you change a generator or an example schema, regenerate `examples/generated/` (the `cli_check_*` tests fail on stale output).
+If you change a generator or an example schema, regenerate `examples/generated/` with `--md` (the `cli_check_*` tests fail on stale output).
 
 ## Style
 
