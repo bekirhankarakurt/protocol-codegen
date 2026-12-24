@@ -63,6 +63,10 @@ TEST(resolves_field_types) {
     CHECK(f[2].kind == pcg::FieldKind::Prim && !f[2].is_array && f[2].wire_size == 2);
     CHECK(f[3].prim == pcg::Prim::Bool && f[3].wire_size == 2);
     CHECK_EQ(s.messages[0].wire_size, 12U);
+    CHECK_EQ(f[0].offset, 0U);
+    CHECK_EQ(f[1].offset, 3U);
+    CHECK_EQ(f[2].offset, 8U);
+    CHECK_EQ(f[3].offset, 10U);
     CHECK(pcg::field_prim(s, f[0]) == pcg::Prim::I8);
 }
 

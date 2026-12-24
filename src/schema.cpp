@@ -249,6 +249,7 @@ Message parse_message(const Json& j, std::size_t index, const Schema& schema) {
         if (!names.insert(f.name).second) fail(fctx + ": duplicate field '" + f.name + "'");
         f.doc = get_doc(fj, fctx);
         parse_type(get_string(fj, "type", true, fctx), schema.enums, f, fctx + ".type");
+        f.offset = m.wire_size;
         m.wire_size += f.wire_size;
         m.fields.push_back(std::move(f));
     }
